@@ -4,8 +4,12 @@
 
 A personal Go utility library — a single source of truth for functions that keep appearing across my tools.
 
-Current version: **v5.8.0**  
+Current version: **v5.10.0**  
 Module path: `github.com/jeanfrancoisgratton/helperFunctions/v5`
+
+**IMPORTANT NOTE**
+
+FILE IS A BIT OUTDATED
 
 ---
 
