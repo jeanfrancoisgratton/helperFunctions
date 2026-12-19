@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+_(prepping for version 6...)_
+
+## [5.11.0] - 2026-12-19
+
+### Added
+
+- New function, `GetConfirmedPassword()`, really just a wrapper around `GetPassword()` so that a password input prompt is requested twice, and returns false if both attempts differ
+
+### Changed
+
+- Build dependencies updates
+
+
+## [5.10.0, 5.10.1] - 2026-12-01
+
+#### _(both are the same version, really; the version bump was to trigger a change on pkg.go.dev)_
+
+### Added
+
+- new subpackage, filesystemfx to handle filesystem-related tasks; only one function within for now
+
+
 ## [5.9.1] - 2026-11-11
 
 ### Fixed
