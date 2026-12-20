@@ -7,7 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-_(prepping for version 6...)_
+## [6.0.0] - 2026-12-19
+
+Major release. The module path is now `github.com/jeanfrancoisgratton/helperFunctions/v6`, and the password and cryptography helpers have moved out of the root package into their own subpackages. See the migration table in the README.
+
+### Added
+- New `password` subpackage:
+    - `GetPasswordWithOptions()` and `GetConfirmedPasswordWithOptions()`: acquire a password (optionally typed twice) and enforce a complexity policy, with a configurable number of retries and an optional custom error message
+    - `GetPasswordOptions`, `PasswordComplexityOptions` (minimum/maximum length, lowercase, uppercase, digits and special characters) and `PasswordProfile`, all JSON-serializable; profiles are encoded by name (`"basic"`, `"standard"`, `"strong"`, `"very_strong"`)
+    - Built-in profiles `PasswordNone`, `PasswordBasic`, `PasswordStandard`, `PasswordStrong`, `PasswordVeryStrong`, resolved with `GetPasswordProfile()`; a non-empty custom `PasswordComplexity` takes precedence over `Profile`
+    - `ValidatePassword()`, usable on its own to check an existing password against a policy (length is counted in runes; character classes follow Go's Unicode categories)
+- Unit tests for the whole `crypto` package, which previously had none
+- Unit tests covering `GetPassword()` in debug mode, and read-failure paths in the password workflows
+
+### Changed
+- **BREAKING:** the module path is now `.../helperFunctions/v6`
+- **BREAKING:** `GetPassword()` moved from the root package to `password.GetPassword()`, and now returns `(string, error)` instead of a bare `string`
+- **BREAKING:** `EncryptString()`, `DecryptString()`, `EncryptFile()` and `DecryptFile()` now live in the `crypto` subpackage instead of the root package
+- **BREAKING:** `GenerateUUIDorPassword()` moved to the `crypto` subpackage (it is not strictly a cryptography function, but it draws from `crypto/rand` and this is where it fits best)
+- `GetPassword()` no longer leaks a signal-handling goroutine on every call, and signal notification is now released on every return path, not only on success
+- A failure to read the password is returned immediately by the `*WithOptions` functions; it is never reported as a policy violation and never consumes a retry
+- `go vet ./...` is clean again
+- Docs: the README was regenerated, and now also covers `filesystemfx` and the current `BytesToUnit()` and `SI()` behaviour
+
+### Fixed
+- `GetPassword()` returned an empty password and a `nil` error when reading from the terminal failed
+
+### Removed
+- **BREAKING:** `EncodeString()`, `DecodeString()`, `EncodeFile()` and `DecodeFile()` (AES-256-CFB with an unsalted SHA-256 key), which were already flagged as deprecated. Use the `crypto` equivalents `EncryptString()`/`DecryptString()`/`EncryptFile()`/`DecryptFile()`; the two schemes are not cross-compatible, so data encrypted with the old functions must be decrypted *before* upgrading (use v5.x) and re-encrypted
+- **BREAKING:** `GetConfirmedPassword()` (added in 5.11.0), replaced by `password.GetConfirmedPasswordWithOptions()`
 
 ## [5.11.0] - 2026-12-19
 

@@ -1,4 +1,4 @@
-module github.com/jeanfrancoisgratton/helperFunctions/v5
+module github.com/jeanfrancoisgratton/helperFunctions/v6
 
 go 1.27.1
 

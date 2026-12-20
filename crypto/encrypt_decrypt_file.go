@@ -3,7 +3,7 @@
 // Original filename: /encrypt_decrypt_file.go
 // Original timestamp: 2026/10/18
 
-package helperFunctions
+package crypto
 
 import "os"
 

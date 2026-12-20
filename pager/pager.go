@@ -13,7 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 
-	"github.com/jeanfrancoisgratton/helperFunctions/v5/terminalfx"
+	"github.com/jeanfrancoisgratton/helperFunctions/v6/terminalfx"
 )
 
 // Page paginates lines in a manner similar to the Unix `more` command.
