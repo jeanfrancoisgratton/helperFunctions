@@ -2,6 +2,8 @@
 // Written by J.F. Gratton (jean-francois@famillegratton.net)
 // Original timestamp: 2026/12/19 12:07:30
 // Original filename: password/password.go
+//
+// Role: the terminal input primitive; everything else builds on GetPassword().
 
 package password
 

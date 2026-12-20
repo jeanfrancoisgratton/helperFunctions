@@ -2,6 +2,10 @@
 // Written by J.F. Gratton (jean-francois@famillegratton.net)
 // Original timestamp: 2026/12/19 12:07:30
 // Original filename: password/password_options.go
+//
+// Role: the vital public API of the policy-driven workflow: built-in profiles,
+// password validation and password acquisition. The unexported machinery
+// behind them is in internal.go.
 
 package password
 
@@ -9,24 +13,6 @@ import (
 	"fmt"
 	"unicode"
 )
-
-// String returns the stable textual name of a password profile.
-func (p PasswordProfile) String() string {
-	switch p {
-	case PasswordNone:
-		return "none"
-	case PasswordBasic:
-		return "basic"
-	case PasswordStandard:
-		return "standard"
-	case PasswordStrong:
-		return "strong"
-	case PasswordVeryStrong:
-		return "very_strong"
-	default:
-		return "unknown"
-	}
-}
 
 // GetPasswordProfile returns a fresh value containing the selected built-in
 // policy. Callers may freely modify the returned value without affecting later
@@ -117,19 +103,15 @@ func ValidatePassword(password string, opts PasswordComplexityOptions) error {
 }
 
 // GetPasswordWithOptions acquires a password using GetPassword, then applies
-// the requested policy. A failure to read the password is returned, wrapped (and
-// never retried); a policy violation is reported and retried opts.Retries times.
+// the policy described by opts.
+//
+// A policy violation is reported and retried opts.Retries times. With
+// opts.Confirm set, the password must then be typed a second time, and a
+// mismatch is handled exactly like a policy violation. A failure to read the
+// password is returned, wrapped, and never retried. On any failure the
+// returned password is empty.
 func GetPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptions) (string, error) {
 	return getPasswordWithOptions(prompt, debugmode, opts, GetPassword, func(message string) {
-		fmt.Println(message)
-	})
-}
-
-// GetConfirmedPasswordWithOptions acquires, validates and confirms a password.
-// Retries count additional complete attempts; a confirmation mismatch consumes
-// one retry. A failure to read the input is returned immediately.
-func GetConfirmedPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptions) (string, error) {
-	return getConfirmedPasswordWithOptions(prompt, debugmode, opts, GetPassword, func(message string) {
 		fmt.Println(message)
 	})
 }

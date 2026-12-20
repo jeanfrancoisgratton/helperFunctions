@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-20
+
+### Added
+- `password.ExplainPasswordComplexity()`: describes a `PasswordComplexityOptions` policy in plain English, one sentence per enabled constraint (length, lowercase, uppercase, digits, special characters), so that a tool can tell its users what is expected of their password. Combine it with `GetPasswordProfile()` to explain a built-in profile
+- `GetPasswordOptions.Confirm` (JSON: `"confirm"`): asks for the password a second time and requires both entries to match; a mismatch consumes one retry, like a policy violation
+
+### Changed
+- **BREAKING (relative to 6.0.0):** `GetConfirmedPasswordWithOptions()` was removed. `GetPasswordWithOptions()` now does both jobs: set `Confirm: true` in its options to get the confirmed workflow. The two functions shared the exact same retry and validation loop, which now exists once
+- The `password` package was reorganized by role, to make it clear where code belongs:
+    - `types.go`: all constants, variables and types, constants and variables first
+    - `password.go`: the terminal input primitive, `GetPassword()`
+    - `password_options.go`: the vital public API (`GetPasswordWithOptions()`, `ValidatePassword()`, `GetPasswordProfile()`)
+    - `internal.go`: the unexported machinery the public API cannot work without (acquisition loop, policy resolution and validation)
+    - `helpers.go`: exported conveniences that nothing else depends on (`ExplainPasswordComplexity()`, `PasswordProfile` string and JSON methods)
+- Profile names (`"none"`, `"basic"`, ...) now come from a single table instead of being repeated in `String()` and in the JSON decoder
+- The `password` unit tests were split to mirror the source files, and extended (confirmation workflow, contradictory policies, `ExplainPasswordComplexity()`, profile serialization)
+
+### Removed
+- The stale `generate_uuid_password.go` left in the root package after its move to `crypto` in 6.0.0
+
 ## [6.0.0] - 2026-12-19
 
 Major release. The module path is now `github.com/jeanfrancoisgratton/helperFunctions/v6`, and the password and cryptography helpers have moved out of the root package into their own subpackages. See the migration table in the README.

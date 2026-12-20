@@ -4,7 +4,7 @@
 
 A personal Go utility library — a single source of truth for functions that keep appearing across my tools.
 
-Current version: **v6.0.0**  
+Current version: **v6.0.1**  
 Module path: `github.com/jeanfrancoisgratton/helperFunctions/v6`  
 Requires Go 1.27.1 or later.
 
@@ -27,6 +27,7 @@ Requires Go 1.27.1 or later.
     - [Policies and profiles](#policies-and-profiles)
     - [Retries and error messages](#retries-and-error-messages)
     - [Validating an existing password](#validating-an-existing-password)
+    - [Explaining a policy to your users](#explaining-a-policy-to-your-users)
     - [JSON configuration](#json-configuration)
 - [`crypto`](#crypto)
     - [Authenticated encryption](#authenticated-encryption)
@@ -75,7 +76,7 @@ Update your import paths from `.../v5` to `.../v6`, then apply the following mov
 | v5 | v6 |
 |---|---|
 | `hf.GetPassword(prompt, debug) string` | `password.GetPassword(prompt, debug) (string, error)` — now returns an error |
-| `hf.GetConfirmedPassword(...)` | `password.GetConfirmedPasswordWithOptions(prompt, debug, opts)` |
+| `hf.GetConfirmedPassword(...)` | `password.GetPasswordWithOptions(prompt, debug, opts)` with `Confirm: true` |
 | `hf.EncryptString` / `DecryptString` | `crypto.EncryptString` / `crypto.DecryptString` |
 | `hf.EncryptFile` / `DecryptFile` | `crypto.EncryptFile` / `crypto.DecryptFile` |
 | `hf.GenerateUUIDorPassword` | `crypto.GenerateUUIDorPassword` |
@@ -101,7 +102,7 @@ The library is organized as a root package plus several subpackages, each with a
 | Package | Import path | Responsibility |
 |---|---|---|
 | `helperFunctions` | `.../v6` | Miscellaneous utilities (number formatting, byte-size conversion, string reversal, typed prompts) |
-| `password` | `.../v6/password` | Hidden password input, with optional confirmation, complexity policies and retries |
+| `password` | `.../v6/password` | Hidden password input, with optional confirmation, complexity policies, retries, and plain-English policy descriptions |
 | `crypto` | `.../v6/crypto` | AES-256-GCM / Argon2id string and file encryption, random string and password generation |
 | `filesystemfx` | `.../v6/filesystemfx` | Filesystem helpers (writable-directory check) |
 | `terminalfx` | `.../v6/terminalfx` | Terminal size, clearing, horizontal rules, text alignment, text styles, ANSI colours (bright/dim), glyphs |
@@ -203,18 +204,18 @@ import "github.com/jeanfrancoisgratton/helperFunctions/v6/password"
 ```go
 func GetPassword(prompt string, debugmode bool) (string, error)
 func GetPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptions) (string, error)
-func GetConfirmedPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptions) (string, error)
 ```
 
 `GetPassword` reads a password from the terminal without echoing it, and restores the terminal state if the process is interrupted (`SIGINT`/`SIGTERM`) while waiting. If `debugmode` is `true`, the terminal is bypassed and the password is read **in cleartext** through a regular prompt, which is handy during development and in tests. It returns an error if the terminal cannot be read — for instance when stdin is not a terminal.
 
-`GetPasswordWithOptions` wraps `GetPassword` and enforces a policy on what was typed. `GetConfirmedPasswordWithOptions` does the same, then asks for the password a second time (`Confirm (retype the same input):`) and requires both entries to match. The confirmation is only requested once the first entry satisfies the policy.
+`GetPasswordWithOptions` wraps `GetPassword` and enforces what `opts` describes: a complexity policy, a number of retries and, optionally, a confirmation. With `Confirm: true`, the password is requested a second time (`Confirm (retype the same input):`) and both entries must match. The confirmation is only requested once the first entry satisfies the policy.
 
 ```go
 pass, err := password.GetPassword("Password: ", false)
 
-pass, err = password.GetConfirmedPasswordWithOptions("New password: ", false, password.GetPasswordOptions{
+pass, err = password.GetPasswordWithOptions("New password: ", false, password.GetPasswordOptions{
     Profile: password.PasswordStandard,
+    Confirm: true,
     Retries: 2,
 })
 ```
@@ -226,6 +227,7 @@ On success these functions return the password and a `nil` error. On failure the
 ```go
 type GetPasswordOptions struct {
     Retries            uint
+    Confirm            bool
     ErrorMessage       string
     Profile            PasswordProfile
     PasswordComplexity PasswordComplexityOptions
@@ -267,7 +269,7 @@ policy.MaximumLength = 64
 
 Set `ErrorMessage` to print your own text instead of the technical reason (`password requires at least 2 digits (found 1)`) after each failed attempt.
 
-In `GetConfirmedPasswordWithOptions`, a confirmation mismatch consumes one retry, just like a policy violation.
+With `Confirm: true`, a confirmation mismatch consumes one retry, just like a policy violation: `Retries: 1` allows two complete attempts, each made of an entry and its confirmation.
 
 A failure to *read* the input (stdin closed, terminal error) is a different matter: it is returned immediately, wrapped, and neither retried nor reported as a policy violation.
 
@@ -286,6 +288,36 @@ err := password.ValidatePassword("Été2🙂", password.PasswordComplexityOption
 })  // → nil
 ```
 
+### Explaining a policy to your users
+
+```go
+func ExplainPasswordComplexity(complexityOpts PasswordComplexityOptions) []string
+```
+
+Describes a policy in plain English, so that a tool can tell its users what is expected of their password *before* asking for it. The result holds one self-contained sentence per enabled constraint, without a trailing period, in a fixed order: length, lowercase letters, uppercase letters, digits, special characters. Disabled (zero) constraints are not mentioned, and a policy that enforces nothing yields an empty, non-nil slice, so `len()` tells you whether a heading is worth printing.
+
+```go
+policy, _ := password.GetPasswordProfile(password.PasswordStandard)
+
+fmt.Println("Your password:")
+for _, rule := range password.ExplainPasswordComplexity(policy) {
+    fmt.Println(" -", rule)
+}
+```
+
+```
+Your password:
+ - Must be at least 12 characters long
+ - Must contain at least 1 lowercase letter
+ - Must contain at least 1 uppercase letter
+ - Must contain at least 1 digit
+ - Must contain at least 1 special character (punctuation or symbol)
+```
+
+When both bounds are set, they are merged into a single sentence (`Must contain between 2 and 4 digits`, `Must be exactly 10 characters long`). The policy is described, not validated: a contradictory one (a minimum above its maximum) is reported as two separate rules. Policy errors are caught by `ValidatePassword()` and `GetPasswordWithOptions()`.
+
+The sentences are in English.
+
 ### JSON configuration
 
 `GetPasswordOptions`, `PasswordComplexityOptions` and `PasswordProfile` all round-trip through JSON, so a policy can live in a configuration file. Profiles are encoded by name (case-insensitive when decoding), not by their integer value:
@@ -293,6 +325,7 @@ err := password.ValidatePassword("Été2🙂", password.PasswordComplexityOption
 ```json
 {
   "retries": 2,
+  "confirm": true,
   "error_message": "That password is too weak, try again.",
   "profile": "strong",
   "password_complexity": {
