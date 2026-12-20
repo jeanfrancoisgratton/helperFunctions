@@ -13,18 +13,6 @@ import (
 	"unicode"
 )
 
-// PasswordProfile identifies one of the built-in password complexity policies.
-// The zero value (PasswordNone) means that no predefined policy is selected.
-type PasswordProfile uint8
-
-const (
-	PasswordNone PasswordProfile = iota
-	PasswordBasic
-	PasswordStandard
-	PasswordStrong
-	PasswordVeryStrong
-)
-
 // String returns the stable textual name of a password profile.
 func (p PasswordProfile) String() string {
 	switch p {
@@ -73,31 +61,6 @@ func (p *PasswordProfile) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("unknown password profile %q", name)
 	}
 	return nil
-}
-
-// PasswordComplexityOptions describes optional password length and character
-// composition requirements. A zero value disables that particular constraint.
-// An entirely zero-valued policy disables complexity enforcement.
-type PasswordComplexityOptions struct {
-	MinimumLength       uint `json:"minimum_length,omitempty"`
-	MaximumLength       uint `json:"maximum_length,omitempty"`
-	MinimumLowerCase    uint `json:"minimum_lowercase,omitempty"`
-	MinimumUpperCase    uint `json:"minimum_uppercase,omitempty"`
-	MinimumDigits       uint `json:"minimum_digits,omitempty"`
-	MinimumSpecialChars uint `json:"minimum_specialchars,omitempty"`
-	MaximumLowerCase    uint `json:"maximum_lowercase,omitempty"`
-	MaximumUpperCase    uint `json:"maximum_uppercase,omitempty"`
-	MaximumDigits       uint `json:"maximum_digits,omitempty"`
-	MaximumSpecialChars uint `json:"maximum_specialchars,omitempty"`
-}
-
-// GetPasswordOptions controls password acquisition, validation and retries.
-// Retries is the number of additional attempts after the initial attempt.
-type GetPasswordOptions struct {
-	Retries            uint                      `json:"retries,omitempty"`
-	ErrorMessage       string                    `json:"error_message,omitempty"`
-	Profile            PasswordProfile           `json:"profile,omitempty"`
-	PasswordComplexity PasswordComplexityOptions `json:"password_complexity,omitempty"`
 }
 
 // GetPasswordProfile returns a fresh value containing the selected built-in
@@ -226,13 +189,6 @@ func ValidatePassword(password string, opts PasswordComplexityOptions) error {
 	return nil
 }
 
-// passwordInputFunc is the internal seam used to test the acquisition workflow
-// without opening a real terminal. Its signature must match GetPassword, which
-// is what production calls use.
-type passwordInputFunc func(prompt string, debugmode bool) (string, error)
-
-type passwordErrorReporter func(message string)
-
 func reportPasswordError(opts GetPasswordOptions, err error, report passwordErrorReporter) {
 	if opts.ErrorMessage != "" {
 		report(opts.ErrorMessage)
@@ -241,13 +197,8 @@ func reportPasswordError(opts GetPasswordOptions, err error, report passwordErro
 	report(err.Error())
 }
 
-func getPasswordWithOptions(
-	prompt string,
-	debugmode bool,
-	opts GetPasswordOptions,
-	read passwordInputFunc,
-	report passwordErrorReporter,
-) (string, error) {
+func getPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptions, read passwordInputFunc,
+	report passwordErrorReporter) (string, error) {
 	complexity, err := resolvePasswordComplexity(opts)
 	if err != nil {
 		return "", err
@@ -287,13 +238,8 @@ func GetPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptio
 	})
 }
 
-func getConfirmedPasswordWithOptions(
-	prompt string,
-	debugmode bool,
-	opts GetPasswordOptions,
-	read passwordInputFunc,
-	report passwordErrorReporter,
-) (string, error) {
+func getConfirmedPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptions, read passwordInputFunc,
+	report passwordErrorReporter) (string, error) {
 	complexity, err := resolvePasswordComplexity(opts)
 	if err != nil {
 		return "", err
