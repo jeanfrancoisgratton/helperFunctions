@@ -3,7 +3,7 @@
 // Original filename: /encrypt_decrypt_string.go
 // Original timestamp: 2026/10/18
 
-package helperFunctions
+package crypto
 
 import (
 	"crypto/aes"

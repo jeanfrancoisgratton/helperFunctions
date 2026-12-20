@@ -4,26 +4,34 @@
 
 A personal Go utility library — a single source of truth for functions that keep appearing across my tools.
 
-Current version: **v5.10.0**  
-Module path: `github.com/jeanfrancoisgratton/helperFunctions/v5`
+Current version: **v6.0.0**  
+Module path: `github.com/jeanfrancoisgratton/helperFunctions/v6`  
+Requires Go 1.27.1 or later.
 
-**IMPORTANT NOTE**
-
-FILE IS A BIT OUTDATED
+> **Upgrading from v5?** v6 is a breaking release: passwords and cryptography moved to their own subpackages. See [Migrating from v5](#migrating-from-v5).
 
 ---
 
 ## Table of contents
 
 - [Installation](#installation)
+- [Migrating from v5](#migrating-from-v5)
 - [Package overview](#package-overview)
 - [Root package — `helperFunctions`](#root-package--helperfunctions)
     - [Numeric formatting](#numeric-formatting)
     - [Byte-size conversion](#byte-size-conversion)
     - [String utilities](#string-utilities)
     - [Prompts](#prompts)
-    - [Passwords and AES encryption](#passwords-and-aes-encryption)
-    - [File encryption](#file-encryption)
+- [`password`](#password)
+    - [Reading a password](#reading-a-password)
+    - [Policies and profiles](#policies-and-profiles)
+    - [Retries and error messages](#retries-and-error-messages)
+    - [Validating an existing password](#validating-an-existing-password)
+    - [JSON configuration](#json-configuration)
+- [`crypto`](#crypto)
+    - [Authenticated encryption](#authenticated-encryption)
+    - [Random strings, passwords and "UUIDs"](#random-strings-passwords-and-uuids)
+- [`filesystemfx`](#filesystemfx)
 - [`terminalfx`](#terminalfx)
     - [Terminal introspection and control](#terminal-introspection-and-control)
     - [Text alignment](#text-alignment)
@@ -39,6 +47,7 @@ FILE IS A BIT OUTDATED
     - [Functions](#functions)
     - [Options](#options)
     - [Colour modes](#colour-modes)
+    - [Paging](#paging)
     - [Styles](#styles)
 - [`networking`](#networking)
 - [`repomanagement`](#repomanagement)
@@ -54,8 +63,34 @@ FILE IS A BIT OUTDATED
 ## Installation
 
 ```bash
-go get github.com/jeanfrancoisgratton/helperFunctions/v5
+go get github.com/jeanfrancoisgratton/helperFunctions/v6
 ```
+
+---
+
+## Migrating from v5
+
+Update your import paths from `.../v5` to `.../v6`, then apply the following moves. Nothing was silently re-purposed: every removed or relocated symbol fails to compile, so the compiler will find what is left.
+
+| v5 | v6 |
+|---|---|
+| `hf.GetPassword(prompt, debug) string` | `password.GetPassword(prompt, debug) (string, error)` — now returns an error |
+| `hf.GetConfirmedPassword(...)` | `password.GetConfirmedPasswordWithOptions(prompt, debug, opts)` |
+| `hf.EncryptString` / `DecryptString` | `crypto.EncryptString` / `crypto.DecryptString` |
+| `hf.EncryptFile` / `DecryptFile` | `crypto.EncryptFile` / `crypto.DecryptFile` |
+| `hf.GenerateUUIDorPassword` | `crypto.GenerateUUIDorPassword` |
+| `hf.EncodeString` / `DecodeString` | **removed** — use `crypto.EncryptString` / `crypto.DecryptString` |
+| `hf.EncodeFile` / `DecodeFile` | **removed** — use `crypto.EncryptFile` / `crypto.DecryptFile` |
+
+```go
+import (
+    hf       "github.com/jeanfrancoisgratton/helperFunctions/v6"
+    "github.com/jeanfrancoisgratton/helperFunctions/v6/crypto"
+    "github.com/jeanfrancoisgratton/helperFunctions/v6/password"
+)
+```
+
+> **⚠ Data encrypted with `EncodeString`/`EncodeFile` cannot be read by `Decrypt*`.** The two schemes use different ciphers, key derivation and formats. Decrypt such data with a v5 release *before* upgrading, then re-encrypt it with `crypto.Encrypt*`.
 
 ---
 
@@ -65,53 +100,57 @@ The library is organized as a root package plus several subpackages, each with a
 
 | Package | Import path | Responsibility |
 |---|---|---|
-| `helperFunctions` | `.../v5` | Miscellaneous utilities (number formatting, byte-size conversion, string reversal) |
-| `terminalfx` | `.../v5/terminalfx` | Terminal size, clearing, horizontal rules, text alignment, text styles, ANSI colours (bright/dim), glyphs |
-| `logging` | `.../v5/logging` | Levelled, structured logging to stdout or a file |
-| `prettyjson` | `.../v5/prettyjson` | Colourized JSON pretty-printer (jq-style), with optional auto-paging via `pager` |
-| `networking` | `.../v5/networking` | DNS/reverse-lookup helpers |
-| `repomanagement` | `.../v5/repomanagement` | Parse Git remote URLs (HTTPS and SCP-style SSH) |
-| `pager` | `.../v5/pager` | Terminal pager with sticky banner/footer (à la `more`) |
+| `helperFunctions` | `.../v6` | Miscellaneous utilities (number formatting, byte-size conversion, string reversal, typed prompts) |
+| `password` | `.../v6/password` | Hidden password input, with optional confirmation, complexity policies and retries |
+| `crypto` | `.../v6/crypto` | AES-256-GCM / Argon2id string and file encryption, random string and password generation |
+| `filesystemfx` | `.../v6/filesystemfx` | Filesystem helpers (writable-directory check) |
+| `terminalfx` | `.../v6/terminalfx` | Terminal size, clearing, horizontal rules, text alignment, text styles, ANSI colours (bright/dim), glyphs |
+| `logging` | `.../v6/logging` | Levelled, structured logging to stdout or a file |
+| `prettyjson` | `.../v6/prettyjson` | Colourized JSON pretty-printer (jq-style), with optional auto-paging via `pager` |
+| `networking` | `.../v6/networking` | DNS/reverse-lookup helpers |
+| `repomanagement` | `.../v6/repomanagement` | Parse Git remote URLs (HTTPS and SCP-style SSH) |
+| `pager` | `.../v6/pager` | Terminal pager with sticky banner/footer (à la `more`) |
 
 ---
 
 ## Root package — `helperFunctions`
 
 ```go
-import hf "github.com/jeanfrancoisgratton/helperFunctions/v5"
+import hf "github.com/jeanfrancoisgratton/helperFunctions/v6"
 ```
 
 ### Numeric formatting
 
 ```go
-func SI(nombre interface{}) string
+func SI(n any) string
 ```
 
-Formats any integer or float as a comma-separated SI string.
+Formats a number as a comma-grouped string. Negative numbers and fractional parts are preserved; only the integer part is grouped.
 
 ```go
-hf.SI(1234567)   // → "1,234,567"
-hf.SI(-9876543)  // → "-9,876,543"
-hf.SI(3.14159)   // → "3"  (rounded to nearest integer)
+hf.SI(1234567)    // → "1,234,567"
+hf.SI(-9876543)   // → "-9,876,543"
+hf.SI(1234567.5)  // → "1,234,567.5"
+hf.SI("1234567")  // → "1,234,567"
 ```
 
-Accepts `int`, `int8`–`int64`, `uint`–`uint64`, `float32`, `float64`.
-Returns `"Invalid input"` for anything else.
+Accepts `string`, `int`, `int8`–`int64`, `uint`–`uint64`, `float32` and `float64`. Any other type is rendered with `%v` and returned ungrouped.
 
 ### Byte-size conversion
 
 ```go
-func BytesToUnit(bytes uint64, unit rune, decimals int) (float64, error)
+func BytesToUnit(bytes uint64, unit rune, decimals int) (string, error)
 ```
 
-Converts a byte count to megabytes (`'m'`/`'M'`), gigabytes (`'g'`/`'G'`), or terabytes (`'t'`/`'T'`), rounded to `decimals` decimal places. Returns an error for any other unit rune.
+Converts a byte count to megabytes (`'m'`/`'M'`), gigabytes (`'g'`/`'G'`) or terabytes (`'t'`/`'T'`) and returns it as a string with **exactly** `decimals` decimal places (trailing zeros are kept). Units are binary: 1 MB = 2²⁰ bytes, 1 GB = 2³⁰, 1 TB = 2⁴⁰. Returns an error for an unknown unit or a negative `decimals`.
 
 ```go
-mb, err := hf.BytesToUnit(1_500_000_000, 'G', 2)  // → 1.4, nil
-tb, err := hf.BytesToUnit(2_199_023_255_552, 'T', 1) // → 2.0, nil
+s, err := hf.BytesToUnit(1_234_567_890, 'g', 3)  // → "1.150", nil
+s, err  = hf.BytesToUnit(1_234_567_890, 'g', 2)  // → "1.15", nil
+s, err  = hf.BytesToUnit(1<<40, 't', 1)          // → "1.0", nil
 ```
 
-The result pairs naturally with `SI()` for human-readable output:
+The result is a string, which `SI()` accepts directly:
 
 ```go
 gb, _ := hf.BytesToUnit(disk.Size, 'G', 2)
@@ -149,44 +188,131 @@ ok   := hf.GetBoolValFromPrompt("Proceed? [true/false]: ")
 tags := hf.GetStringSliceFromPrompt("Enter tags (blank line to finish):")
 ```
 
-### Passwords and AES encryption
+For password input, see [`password`](#password) — these prompts echo what is typed.
+
+---
+
+## `password`
 
 ```go
-func GetPassword(prompt string, debugmode bool) string
-func EncodeString(string2encode string, passphrase string) string
-func DecodeString(encodedstring string, passphrase string) string
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/password"
 ```
 
-`GetPassword` reads a password without echoing it. If `debugmode` is `true` it falls back to a plain `GetStringValFromPrompt` (useful during development).
-
-`EncodeString`/`DecodeString` use AES-256-CFB with a SHA-256-derived key.
-`passphrase` can be any length; it is SHA-256-hashed internally to produce the 32-byte AES-256 key.
-
-> **⚠ Deprecated — removal planned for v6.** `EncodeString`/`DecodeString` are unauthenticated (CFB has no integrity check) and use an unsalted SHA-256 hash for key derivation. Use [`EncryptString`/`DecryptString`](#authenticated-encryption-recommended-over-encodedecode) instead; they are not cross-compatible with these.
+### Reading a password
 
 ```go
-pass    := hf.GetPassword("Password: ", false)
-encoded := hf.EncodeString("s3cr3t", pass)
-decoded := hf.DecodeString(encoded, pass)
+func GetPassword(prompt string, debugmode bool) (string, error)
+func GetPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptions) (string, error)
+func GetConfirmedPasswordWithOptions(prompt string, debugmode bool, opts GetPasswordOptions) (string, error)
 ```
 
-### File encryption
+`GetPassword` reads a password from the terminal without echoing it, and restores the terminal state if the process is interrupted (`SIGINT`/`SIGTERM`) while waiting. If `debugmode` is `true`, the terminal is bypassed and the password is read **in cleartext** through a regular prompt, which is handy during development and in tests. It returns an error if the terminal cannot be read — for instance when stdin is not a terminal.
+
+`GetPasswordWithOptions` wraps `GetPassword` and enforces a policy on what was typed. `GetConfirmedPasswordWithOptions` does the same, then asks for the password a second time (`Confirm (retype the same input):`) and requires both entries to match. The confirmation is only requested once the first entry satisfies the policy.
 
 ```go
-func EncodeFile(infile, outfile, passphrase string) error
-func DecodeFile(infile, outfile, passphrase string) error
+pass, err := password.GetPassword("Password: ", false)
+
+pass, err = password.GetConfirmedPasswordWithOptions("New password: ", false, password.GetPasswordOptions{
+    Profile: password.PasswordStandard,
+    Retries: 2,
+})
 ```
 
-File-level counterparts to `EncodeString`/`DecodeString`. Both use the same AES-256-CFB cipher and SHA-256-derived key. The encrypted output is base64-encoded, so it is safe to store or transmit as plain text. The decrypted output is written with mode `0600`.
+On success these functions return the password and a `nil` error. On failure the returned password is always empty.
+
+### Policies and profiles
 
 ```go
-err := hf.EncodeFile("secrets.json", "secrets.json.enc", pass)
-err  = hf.DecodeFile("secrets.json.enc", "secrets.json", pass)
+type GetPasswordOptions struct {
+    Retries            uint
+    ErrorMessage       string
+    Profile            PasswordProfile
+    PasswordComplexity PasswordComplexityOptions
+}
+
+type PasswordComplexityOptions struct {
+    MinimumLength, MaximumLength       uint
+    MinimumLowerCase, MaximumLowerCase uint
+    MinimumUpperCase, MaximumUpperCase uint
+    MinimumDigits, MaximumDigits       uint
+    MinimumSpecialChars, MaximumSpecialChars uint
+}
 ```
 
-> **⚠ Deprecated — removal planned for v6.** `EncodeFile`/`DecodeFile` share the same CFB/unsalted-SHA-256 limitations as `EncodeString`/`DecodeString`. Use [`EncryptFile`/`DecryptFile`](#authenticated-encryption-recommended-over-encodedecode) instead; they are not cross-compatible with these.
+A zero value disables the corresponding constraint, so a zero-valued `PasswordComplexityOptions` (and `PasswordNone`) enforces nothing.
 
-### Authenticated encryption (recommended over Encode/Decode)
+Built-in profiles are available as `PasswordProfile` constants:
+
+| Profile | Name in JSON | Minimum length | Lower / Upper / Digits / Special |
+|---|---|---|---|
+| `PasswordNone` | `none` | — | — |
+| `PasswordBasic` | `basic` | 8 | — |
+| `PasswordStandard` | `standard` | 12 | 1 each |
+| `PasswordStrong` | `strong` | 16 | 2 each |
+| `PasswordVeryStrong` | `very_strong` | 20 | 2 each |
+
+These are sensible defaults, not an externally mandated standard. `GetPasswordProfile(p)` returns a fresh copy of a profile's policy that you can freely modify:
+
+```go
+policy, err := password.GetPasswordProfile(password.PasswordStrong)
+policy.MaximumLength = 64
+```
+
+**Precedence:** if `PasswordComplexity` is non-empty it is used and `Profile` is ignored; otherwise `Profile` applies; with neither set, nothing is enforced. A contradictory policy (for example `MinimumLength` greater than `MaximumLength`) is rejected with an error *before* the user is prompted.
+
+### Retries and error messages
+
+`Retries` is the number of **additional** attempts after the first one, so `Retries: 2` allows three attempts in total. When an attempt fails, the reason is printed to stdout and the user is prompted again until the retries are used up, at which point the last error is returned.
+
+Set `ErrorMessage` to print your own text instead of the technical reason (`password requires at least 2 digits (found 1)`) after each failed attempt.
+
+In `GetConfirmedPasswordWithOptions`, a confirmation mismatch consumes one retry, just like a policy violation.
+
+A failure to *read* the input (stdin closed, terminal error) is a different matter: it is returned immediately, wrapped, and neither retried nor reported as a policy violation.
+
+### Validating an existing password
+
+```go
+func ValidatePassword(password string, opts PasswordComplexityOptions) error
+```
+
+Checks `password` against `opts`, independently of any prompting. Length is counted in Unicode code points (runes). Lowercase, uppercase and digits follow Go's `unicode` classifications; a *special* character is any Unicode punctuation or symbol (whitespace is not special).
+
+```go
+err := password.ValidatePassword("Été2🙂", password.PasswordComplexityOptions{
+    MinimumLength:       5,
+    MinimumSpecialChars: 1,
+})  // → nil
+```
+
+### JSON configuration
+
+`GetPasswordOptions`, `PasswordComplexityOptions` and `PasswordProfile` all round-trip through JSON, so a policy can live in a configuration file. Profiles are encoded by name (case-insensitive when decoding), not by their integer value:
+
+```json
+{
+  "retries": 2,
+  "error_message": "That password is too weak, try again.",
+  "profile": "strong",
+  "password_complexity": {
+    "minimum_length": 18,
+    "minimum_digits": 2
+  }
+}
+```
+
+Here `password_complexity` is non-empty, so it wins over `"profile": "strong"`.
+
+---
+
+## `crypto`
+
+```go
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/crypto"
+```
+
+### Authenticated encryption
 
 ```go
 func EncryptString(string2encrypt string, passphrase string) (string, error)
@@ -195,31 +321,73 @@ func EncryptFile(infile, outfile, passphrase string) error
 func DecryptFile(infile, outfile, passphrase string) error
 ```
 
-`Encrypt*`/`Decrypt*` are a separate, authenticated scheme — not a drop-in replacement for `Encode*`/`Decode*`, and not interchangeable with it:
-
-- **AES-256-GCM** instead of CFB: tampering with the ciphertext is detected — `Decrypt*` returns an error — instead of silently producing corrupted plaintext.
-- **Argon2id** instead of a plain SHA-256 hash for key derivation, with a random salt generated per call. The same passphrase never derives the same key twice, and brute-forcing the passphrase is deliberately expensive (memory-hard), unlike a single SHA-256 pass.
-- Output format is base64-encoded `salt || nonce || ciphertext+tag`, versus `Encode*`'s `IV || ciphertext`. `Decrypt*` will reject `Encode*`/`EncodeFile` output (and vice versa) rather than misinterpreting it.
-- Errors are returned, not panicked — unlike `EncodeString`/`DecodeString`.
-
-`Encode*`/`Decode*` are unchanged and still available; existing data encrypted with them keeps working with them. Prefer `Encrypt*`/`Decrypt*` for anything new.
+- **AES-256-GCM:** tampering with the ciphertext is detected — `Decrypt*` returns an error — instead of silently producing corrupted plaintext. A wrong passphrase is detected the same way.
+- **Argon2id** key derivation with a random per-call salt. The same passphrase never derives the same key twice, and brute-forcing it is deliberately expensive (memory-hard).
+- The output is base64-encoded `salt || nonce || ciphertext+tag`, safe to store or transmit as plain text.
+- Errors are returned, never panicked.
 
 ```go
-encrypted, err := hf.EncryptString("s3cr3t", pass)
-plaintext, err := hf.DecryptString(encrypted, pass)
+encrypted, err := crypto.EncryptString("s3cr3t", pass)
+plaintext, err := crypto.DecryptString(encrypted, pass)
 
-err = hf.EncryptFile("secrets.json", "secrets.json.enc", pass)
-err = hf.DecryptFile("secrets.json.enc", "secrets.json", pass)
+err = crypto.EncryptFile("secrets.json", "secrets.json.enc", pass)
+err = crypto.DecryptFile("secrets.json.enc", "secrets.json", pass)
 ```
 
-> **Note:** `outfile` is overwritten without prompting. The output file is created with permissions `0600` regardless of the source file's permissions.
+> **Note:** `outfile` is overwritten without prompting, and is always created with permissions `0600` regardless of the source file's permissions. If decryption fails, no output file is written.
+
+> **v6 note:** the former `EncodeString`/`DecodeString`/`EncodeFile`/`DecodeFile` (AES-256-CFB, unsalted SHA-256) were removed. Their output is not readable by these functions; see [Migrating from v5](#migrating-from-v5).
+
+### Random strings, passwords and "UUIDs"
+
+```go
+func GenerateUUIDorPassword(length int, hexOnly, allowSpecialChars bool) (string, error)
+```
+
+Returns a random string of exactly `length` characters, drawn from `crypto/rand`:
+
+| `hexOnly` | `allowSpecialChars` | Characters drawn from |
+|---|---|---|
+| `false` | `false` | `a–z`, `A–Z`, `0–9` |
+| `true` | `false` | `0–9`, `a–f` (lowercase hexadecimal) |
+| `false` | `true` | alphanumerics plus ``!@#$%^&*()-_=+[]{};:,.<>?/|~`` |
+| `true` | `true` | treated as both `false` (alphanumerics) |
+
+A `length` of zero or less returns an empty string and a `nil` error.
+
+```go
+password, _ := crypto.GenerateUUIDorPassword(24, false, true)
+token, _    := crypto.GenerateUUIDorPassword(32, true, false)
+```
+
+> **Note:** despite the name, the "UUID" mode is simply a random lowercase hexadecimal string. It carries no dashes and no version or variant bits, so it is **not** an RFC 4122 UUID.
+
+---
+
+## `filesystemfx`
+
+```go
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/filesystemfx"
+```
+
+```go
+func EnsureWritableDir(dir string) error
+```
+
+Makes sure `dir` exists (creating it, with mode `0755` and any missing parents, if needed) and that the current user can write to it, by creating and immediately removing a temporary probe file. Returns `nil` on success, or the underlying error otherwise.
+
+```go
+if err := filesystemfx.EnsureWritableDir("/var/lib/mytool"); err != nil {
+    log.Fatalf("cannot use state directory: %v", err)
+}
+```
 
 ---
 
 ## `terminalfx`
 
 ```go
-import "github.com/jeanfrancoisgratton/helperFunctions/v5/terminalfx"
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/terminalfx"
 ```
 
 ### Terminal introspection and control
@@ -318,7 +486,7 @@ Prepend a Unicode glyph to `sentence` and return the result. The sentence itself
 ## `logging`
 
 ```go
-import "github.com/jeanfrancoisgratton/helperFunctions/v5/logging"
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/logging"
 ```
 
 A levelled logger that writes to stdout or a file.
@@ -399,7 +567,7 @@ Log line format:
 ## `prettyjson`
 
 ```go
-import "github.com/jeanfrancoisgratton/helperFunctions/v5/prettyjson"
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/prettyjson"
 ```
 
 Pretty-prints JSON with optional ANSI colourization, à la `jq`.
@@ -483,7 +651,7 @@ fmt.Println(s)
 ## `networking`
 
 ```go
-import "github.com/jeanfrancoisgratton/helperFunctions/v5/networking"
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/networking"
 ```
 
 DNS utility functions built on the system resolver and `golang.org/x/net/publicsuffix`.
@@ -516,7 +684,7 @@ tld, err := networking.GetDomainFromHostname("mail.example.co.uk")
 ## `repomanagement`
 
 ```go
-import "github.com/jeanfrancoisgratton/helperFunctions/v5/repomanagement"
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/repomanagement"
 ```
 
 Parses Git remote URLs — both standard HTTPS and SCP-style SSH — into a structured form.
@@ -556,7 +724,7 @@ info, _ = repomanagement.ExtractRepoInfo("git@gitlab.com:myorg/myrepo.git")
 ## `pager`
 
 ```go
-import "github.com/jeanfrancoisgratton/helperFunctions/v5/pager"
+import "github.com/jeanfrancoisgratton/helperFunctions/v6/pager"
 ```
 
 A terminal pager similar to `more`, with optional sticky banner and footer lines.
@@ -613,7 +781,7 @@ After `Ctrl+G`:
 ```go
 import (
     "strings"
-    "github.com/jeanfrancoisgratton/helperFunctions/v5/pager"
+    "github.com/jeanfrancoisgratton/helperFunctions/v6/pager"
 )
 
 // Assume `report` is a multi-line string.
@@ -640,9 +808,10 @@ if err := pager.Page(lines, 0, 0); err != nil {
 | Module | Used by |
 |---|---|
 | `charm.land/lipgloss/v2` | `terminalfx` (ANSI colour, text styles, alignment) |
-| `golang.org/x/crypto` | `EncryptString`/`EncryptFile` (Argon2id key derivation) |
+| `github.com/charmbracelet/x/ansi` | `pager` (ANSI-aware line wrapping) |
+| `golang.org/x/crypto` | `crypto` (Argon2id key derivation) |
 | `golang.org/x/net` | `networking` (public suffix list) |
-| `golang.org/x/term` | `terminalfx`/`prettyjson` (TTY detection), `pager` (raw mode) |
+| `golang.org/x/term` | `password` (hidden input), `terminalfx`/`prettyjson` (TTY detection), `pager` (raw mode) |
 
 ---
 

@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jeanfrancoisgratton/helperFunctions/v5/pager"
-	"github.com/jeanfrancoisgratton/helperFunctions/v5/terminalfx"
+	"github.com/jeanfrancoisgratton/helperFunctions/v6/pager"
+	"github.com/jeanfrancoisgratton/helperFunctions/v6/terminalfx"
 )
 
 // Print pretty-prints a JSON payload to the configured writer.
